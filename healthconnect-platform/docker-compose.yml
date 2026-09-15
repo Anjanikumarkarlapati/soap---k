@@ -1,0 +1,115 @@
+name: healthconnect
+
+# Shared settings for the business services.
+x-service: &service
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    eureka-server:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness > /dev/null || exit 1"]
+    interval: 10s
+    timeout: 3s
+    retries: 30
+    start_period: 30s
+
+x-env: &env
+  PORT: "8080"
+  EUREKA_URL: http://eureka-server:8761/eureka
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (at least 32 characters)}
+  DB_USER: healthconnect
+  DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+  DEMO_DATA: ${DEMO_DATA:-true}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: healthconnect
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U healthconnect"]
+      interval: 5s
+      retries: 20
+
+  eureka-server:
+    build: { context: ., args: { MODULE: eureka-server } }
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8761/actuator/health > /dev/null || exit 1"]
+      interval: 10s
+      retries: 30
+      start_period: 20s
+
+  api-gateway:
+    build: { context: ., args: { MODULE: api-gateway } }
+    restart: unless-stopped
+    environment:
+      EUREKA_URL: http://eureka-server:8761/eureka
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (at least 32 characters)}
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health > /dev/null || exit 1"]
+      interval: 10s
+      retries: 30
+      start_period: 20s
+
+  auth-service:
+    <<: *service
+    build: { context: ., args: { MODULE: auth-service } }
+    environment:
+      <<: *env
+      DB_URL: jdbc:postgresql://postgres:5432/auth_db
+
+  patient-service:
+    <<: *service
+    build: { context: ., args: { MODULE: patient-service } }
+    environment:
+      <<: *env
+      DB_URL: jdbc:postgresql://postgres:5432/patient_db
+
+  practitioner-service:
+    <<: *service
+    build: { context: ., args: { MODULE: practitioner-service } }
+    deploy:
+      replicas: 2
+    environment:
+      <<: *env
+      DB_URL: jdbc:postgresql://postgres:5432/practitioner_db
+
+  appointment-service:
+    <<: *service
+    build: { context: ., args: { MODULE: appointment-service } }
+    deploy:
+      replicas: 2
+    environment:
+      <<: *env
+      DB_URL: jdbc:postgresql://postgres:5432/appointment_db
+
+  prescription-service:
+    <<: *service
+    build: { context: ., args: { MODULE: prescription-service } }
+    environment:
+      <<: *env
+      DB_URL: jdbc:postgresql://postgres:5432/prescription_db
+
+  # Only public entry point. Gateway, Eureka and databases stay on the internal network.
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+
+volumes:
+  pgdata:

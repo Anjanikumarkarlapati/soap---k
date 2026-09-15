@@ -1,0 +1,8 @@
+server:
+  port: ${PORT:8085}
+
+spring:
+  application:
+    name: prescription-service
+  config:
+    import: classpath:healthconnect-common.yml

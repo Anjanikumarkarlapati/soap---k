@@ -1,0 +1,11 @@
+server:
+  port: ${PORT:8082}
+
+spring:
+  application:
+    name: patient-service
+  config:
+    import: classpath:healthconnect-common.yml
+
+healthconnect:
+  demo-data: ${DEMO_DATA:true}

@@ -1,0 +1,15 @@
+server:
+  port: ${PORT:8084}
+
+spring:
+  application:
+    name: appointment-service
+  config:
+    import: classpath:healthconnect-common.yml
+
+healthconnect:
+  booking:
+    # Patients may cancel until this long before the start time.
+    cancel-cutoff: ${CANCEL_CUTOFF:PT2H}
+    # The consultation room opens this long before the start time.
+    join-window: ${JOIN_WINDOW:PT30M}

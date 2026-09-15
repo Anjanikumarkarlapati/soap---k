@@ -1,0 +1,22 @@
+# Build output
+target/
+build/
+dist/
+node_modules/
+
+# Environment / secrets
+.env
+*.env
+!.env.example
+
+# Logs
+*.log
+
+# IDE
+.idea/
+.vscode/
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
