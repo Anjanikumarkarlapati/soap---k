@@ -1,5 +1,11 @@
 package com.healthconnect.common;
 
+import io.swagger.v3.oas.models.Components;
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.swagger.v3.oas.models.servers.Server;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -36,6 +42,20 @@ public class HealthConnectAutoConfiguration {
         return new JwtService(secret, issuer, ttl);
     }
 
+    /**
+     * Swagger UI at /swagger-ui.html on each service (and aggregated on the gateway). The relative server URL keeps
+     * "Try it out" on whichever host served the page; "Authorize" takes the token from POST /api/auth/login.
+     */
+    @Bean
+    OpenAPI healthConnectOpenApi(@Value("${spring.application.name}") String name) {
+        return new OpenAPI()
+                .info(new Info().title("HealthConnect " + name).version("1.0.0"))
+                .addServersItem(new Server().url("/"))
+                .components(new Components().addSecuritySchemes("bearerAuth",
+                        new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))
+                .addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
+    }
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwt) throws Exception {
         return http
@@ -46,7 +66,8 @@ public class HealthConnectAutoConfiguration {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info",
-                                "/api/auth/login", "/api/auth/register", "/error").permitAll()
+                                "/api/auth/login", "/api/auth/register", "/error",
+                                "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) ->

@@ -22,6 +22,37 @@ spring:
                 exposed-headers: X-Correlation-Id
                 max-age: 3600
           routes:
+            # OpenAPI specs of each service, aggregated by the gateway Swagger UI (/swagger-ui.html)
+            - id: auth-docs
+              uri: lb://AUTH-SERVICE
+              predicates:
+                - Path=/docs/auth/v3/api-docs
+              filters:
+                - SetPath=/v3/api-docs
+            - id: patient-docs
+              uri: lb://PATIENT-SERVICE
+              predicates:
+                - Path=/docs/patient/v3/api-docs
+              filters:
+                - SetPath=/v3/api-docs
+            - id: practitioner-docs
+              uri: lb://PRACTITIONER-SERVICE
+              predicates:
+                - Path=/docs/practitioner/v3/api-docs
+              filters:
+                - SetPath=/v3/api-docs
+            - id: appointment-docs
+              uri: lb://APPOINTMENT-SERVICE
+              predicates:
+                - Path=/docs/appointment/v3/api-docs
+              filters:
+                - SetPath=/v3/api-docs
+            - id: prescription-docs
+              uri: lb://PRESCRIPTION-SERVICE
+              predicates:
+                - Path=/docs/prescription/v3/api-docs
+              filters:
+                - SetPath=/v3/api-docs
             # PRD 13: GET /api/appointments/{id}/prescription is owned by the prescription domain
             - id: appointment-prescription
               uri: lb://PRESCRIPTION-SERVICE
@@ -48,6 +79,22 @@ spring:
               uri: lb://PRESCRIPTION-SERVICE
               predicates:
                 - Path=/api/prescriptions/**,/api/prescriptions
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls-primary-name: auth-service
+    urls:
+      - name: auth-service
+        url: /docs/auth/v3/api-docs
+      - name: patient-service
+        url: /docs/patient/v3/api-docs
+      - name: practitioner-service
+        url: /docs/practitioner/v3/api-docs
+      - name: appointment-service
+        url: /docs/appointment/v3/api-docs
+      - name: prescription-service
+        url: /docs/prescription/v3/api-docs
 
 healthconnect:
   jwt:

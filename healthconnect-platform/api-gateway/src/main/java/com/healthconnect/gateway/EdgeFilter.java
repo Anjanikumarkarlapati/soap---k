@@ -46,13 +46,14 @@ class EdgeFilter implements GlobalFilter, Ordered {
         exchange.getResponse().getHeaders().set(CID, cid);
 
         boolean publicAuth = path.equals("/api/auth/login") || path.equals("/api/auth/register");
+        boolean apiDocs = path.startsWith("/docs/") && path.endsWith("/v3/api-docs");
         var claims = tokens.verify(req.getHeaders().getFirst(HttpHeaders.AUTHORIZATION));
 
         String client = claims.map(c -> "user:" + c.getSubject()).orElseGet(() -> "ip:" + clientIp(exchange));
         if (!allow((publicAuth ? "auth|" : "api|") + client, publicAuth ? authLimit : apiLimit)) {
             return reject(exchange, HttpStatus.TOO_MANY_REQUESTS, "Too many requests. Please wait a moment and try again.", cid);
         }
-        if (!publicAuth && req.getMethod() != HttpMethod.OPTIONS && claims.isEmpty()) {
+        if (!publicAuth && !apiDocs && req.getMethod() != HttpMethod.OPTIONS && claims.isEmpty()) {
             return reject(exchange, HttpStatus.UNAUTHORIZED, "Missing, invalid or expired token", cid);
         }
         return chain.filter(exchange.mutate().request(r -> r.headers(h -> h.set(CID, cid))).build());

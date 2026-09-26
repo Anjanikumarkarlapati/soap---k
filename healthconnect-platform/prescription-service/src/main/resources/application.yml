@@ -6,3 +6,6 @@ spring:
     name: prescription-service
   config:
     import: classpath:healthconnect-common.yml
+
+healthconnect:
+  db-name: prescription_db

@@ -8,6 +8,7 @@ spring:
     import: classpath:healthconnect-common.yml
 
 healthconnect:
+  db-name: auth_db
   demo-data: ${DEMO_DATA:true}
   demo-password: ${DEMO_PASSWORD:HealthConnect#2026}
   login:

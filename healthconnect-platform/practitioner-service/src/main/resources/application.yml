@@ -8,5 +8,6 @@ spring:
     import: classpath:healthconnect-common.yml
 
 healthconnect:
+  db-name: practitioner_db
   demo-data: ${DEMO_DATA:true}
   demo-timezone: ${DEMO_TZ:}

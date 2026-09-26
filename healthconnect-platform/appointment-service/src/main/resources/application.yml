@@ -8,6 +8,7 @@ spring:
     import: classpath:healthconnect-common.yml
 
 healthconnect:
+  db-name: appointment_db
   booking:
     # Patients may cancel until this long before the start time.
     cancel-cutoff: ${CANCEL_CUTOFF:PT2H}

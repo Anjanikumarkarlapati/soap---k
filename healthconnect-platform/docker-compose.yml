@@ -4,7 +4,7 @@ name: healthconnect
 x-service: &service
   restart: unless-stopped
   depends_on:
-    postgres:
+    mysql:
       condition: service_healthy
     eureka-server:
       condition: service_healthy
@@ -19,24 +19,26 @@ x-env: &env
   PORT: "8080"
   EUREKA_URL: http://eureka-server:8761/eureka
   JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (at least 32 characters)}
+  DB_HOST: mysql
   DB_USER: healthconnect
   DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
   DEMO_DATA: ${DEMO_DATA:-true}
 
 services:
-  postgres:
-    image: postgres:16-alpine
+  mysql:
+    image: mysql:8.4
     restart: unless-stopped
     environment:
-      POSTGRES_USER: healthconnect
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_USER: healthconnect
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - mysqldata:/var/lib/mysql
       - ./docker/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U healthconnect"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u healthconnect -p$$MYSQL_PASSWORD --silent"]
       interval: 5s
-      retries: 20
+      retries: 30
 
   eureka-server:
     build: { context: ., args: { MODULE: eureka-server } }
@@ -67,14 +69,12 @@ services:
     build: { context: ., args: { MODULE: auth-service } }
     environment:
       <<: *env
-      DB_URL: jdbc:postgresql://postgres:5432/auth_db
 
   patient-service:
     <<: *service
     build: { context: ., args: { MODULE: patient-service } }
     environment:
       <<: *env
-      DB_URL: jdbc:postgresql://postgres:5432/patient_db
 
   practitioner-service:
     <<: *service
@@ -83,7 +83,6 @@ services:
       replicas: 2
     environment:
       <<: *env
-      DB_URL: jdbc:postgresql://postgres:5432/practitioner_db
 
   appointment-service:
     <<: *service
@@ -92,14 +91,12 @@ services:
       replicas: 2
     environment:
       <<: *env
-      DB_URL: jdbc:postgresql://postgres:5432/appointment_db
 
   prescription-service:
     <<: *service
     build: { context: ., args: { MODULE: prescription-service } }
     environment:
       <<: *env
-      DB_URL: jdbc:postgresql://postgres:5432/prescription_db
 
   # Only public entry point. Gateway, Eureka and databases stay on the internal network.
   frontend:
@@ -112,4 +109,4 @@ services:
         condition: service_healthy
 
 volumes:
-  pgdata:
+  mysqldata:

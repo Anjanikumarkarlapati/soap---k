@@ -24,11 +24,24 @@ cp .env.example .env   # set JWT_SECRET (32+ chars) and DB_PASSWORD
 docker compose up --build
 ```
 
-Open http://localhost:3000. Only the frontend is published. The gateway, Eureka and PostgreSQL stay on the internal network. Practitioner and appointment services run 2 replicas each, and the gateway load-balances between them.
+Open http://localhost:3000. Only the frontend is published. The gateway, Eureka and MySQL stay on the internal network. Practitioner and appointment services run 2 replicas each, and the gateway load-balances between them.
 
 ## Run locally (no Docker)
 
-You need JDK 21+, Maven 3.9+ and Node 20+. Each service falls back to an in-memory H2 database.
+You need JDK 21+, Maven 3.9+, Node 20+ and MySQL 8 running on `localhost:3306`. Each service uses its own database (`auth_db`, `patient_db`, `practitioner_db`, `appointment_db`, `prescription_db`), created automatically on first start. Tables come from the JPA entities.
+
+The default login is `root` / `root`. Override it with environment variables if yours differs:
+
+| Variable | Default |
+|---|---|
+| `DB_HOST` / `DB_PORT` | `localhost` / `3306` |
+| `DB_USER` / `DB_PASSWORD` | `root` / `root` |
+| `DB_URL` | full JDBC URL, overrides the three above |
+
+```powershell
+# Windows PowerShell example
+$env:DB_PASSWORD="your-mysql-password"; java -jar auth-service/target/auth-service-1.0.0.jar
+```
 
 ```bash
 mvn install -DskipTests
@@ -41,6 +54,19 @@ java -jar appointment-service/target/appointment-service-1.0.0.jar    # :8084
 java -jar prescription-service/target/prescription-service-1.0.0.jar  # :8085
 cd frontend && npm install && npm run dev                        # :5173, proxies /api to :8080
 ```
+
+### Swagger / OpenAPI
+
+| Swagger UI | What |
+|---|---|
+| http://localhost:8080/swagger-ui.html | Gateway: every service in one page ("Select a definition" dropdown) |
+| http://localhost:8081/swagger-ui.html | auth-service |
+| http://localhost:8082/swagger-ui.html | patient-service |
+| http://localhost:8083/swagger-ui.html | practitioner-service |
+| http://localhost:8084/swagger-ui.html | appointment-service |
+| http://localhost:8085/swagger-ui.html | prescription-service |
+
+Raw specs are at `/v3/api-docs` on each service. To call protected endpoints, run `POST /api/auth/login` and copy the `token` from the response. Then click **Authorize** and paste the token (without the `Bearer ` prefix).
 
 ### Demo accounts (`DEMO_DATA=true`)
 
@@ -72,6 +98,8 @@ The demo practitioners get slots starting within the next hour, so the full flow
 ```bash
 mvn verify
 ```
+
+Tests run on in-memory H2 in MySQL mode, so no database server is needed to run them.
 
 - `AppointmentServiceTest` covers 24 concurrent bookings of one slot (exactly one succeeds), idempotent retry, patient overlap, cancel-then-rebook, reschedule conflict, lifecycle and invalid transitions, the join window, and access by other users.
 - `PrescriptionServiceTest` covers the draft → finalize lifecycle, immutability, draft invisibility to patients, eligibility and ownership.

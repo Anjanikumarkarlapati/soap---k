@@ -8,4 +8,5 @@ spring:
     import: classpath:healthconnect-common.yml
 
 healthconnect:
+  db-name: patient_db
   demo-data: ${DEMO_DATA:true}
