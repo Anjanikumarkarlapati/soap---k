@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
-import { Alert, Button, Field, Logo, Orbit } from '../components.jsx';
+import { Alert, BrandWordmark, Button, Field } from '../components.jsx';
+import { CLINIC_IMAGES, INDIA_CONTACT } from '../indiaConfig.js';
+import { DEMO_PATIENT_PROFILES } from '../patientDashboardData.ts';
 
-const DEMO_ACCOUNTS = [
-  ['Patient', 'alex.morgan@healthconnect.dev'],
+const DEMO_STAFF_ACCOUNTS = [
   ['Practitioner', 'meera.iyer@healthconnect.dev'],
   ['Admin', 'admin@healthconnect.dev'],
 ];
@@ -19,6 +20,7 @@ export default function Login() {
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   if (user && !loading) return <Navigate to={location.state?.from || '/'} replace />;
 
@@ -56,29 +58,55 @@ export default function Login() {
   return (
     <div className="auth">
       <section className="auth-hero">
-        <span className="brand">
-          <Logo /> HealthConnect
-        </span>
-        <div className="stack" style={{ gap: 20 }}>
+        <div className="row spread" style={{ alignItems: 'center' }}>
+          <span className="brand">
+            <BrandWordmark size={30} />
+          </span>
+          <span className="meta-inline">Bengaluru, India · IST</span>
+        </div>
+
+        <div className="stack" style={{ gap: 18 }}>
           <h1 className="display">
-            Care You Can Trust,
-            <br />
-            Wherever You Are
+            Clinical care you can trust, wherever you are.
           </h1>
-          <p className="lead" style={{ maxWidth: 470 }}>
-            Book verified practitioners, meet in a private virtual room and receive digital prescriptions — all in one secure place.
+          <p className="lead" style={{ maxWidth: 490 }}>
+            Book verified specialists across India, join private video consultations, and receive digital prescriptions in one encrypted clinical workspace.
+          </p>
+          <p className="meta-inline">
+            <span>Encrypted video sessions</span>
+            <span aria-hidden="true">·</span>
+            <span>Verified specialists</span>
+            <span aria-hidden="true">·</span>
+            <span>Digital prescriptions</span>
           </p>
         </div>
-        <div className="row spread" style={{ alignItems: 'end' }}>
-          <div className="row" style={{ gap: 8 }}>
-            <span className="chip" style={{ borderColor: 'var(--green-900)', color: 'var(--green-900)' }}>
-              Encrypted sessions
-            </span>
-            <span className="chip" style={{ borderColor: 'var(--green-900)', color: 'var(--green-900)' }}>
-              Verified practitioners
-            </span>
+
+        <figure className="hero-media">
+          {!heroImgFailed ? (
+            <img
+              src={CLINIC_IMAGES.hero}
+              alt="Doctor conducting a sunlit virtual consultation from the HealthConnect India clinic studio in Bengaluru"
+              referrerPolicy="no-referrer"
+              onError={() => setHeroImgFailed(true)}
+            />
+          ) : (
+            <div className="media-fallback">HealthConnect India Virtual Consultation Studio</div>
+          )}
+        </figure>
+
+        <div className="auth-contact">
+          <div>
+            <p className="label">India Care Headquarters</p>
+            <p className="auth-contact-line">
+              {INDIA_CONTACT.addressLine1}, {INDIA_CONTACT.addressLine2}
+            </p>
           </div>
-          <Orbit size={230} />
+          <div>
+            <p className="label">24×7 Support Desk</p>
+            <p className="auth-contact-line mono">
+              {INDIA_CONTACT.phone} · {INDIA_CONTACT.tollFree}
+            </p>
+          </div>
         </div>
       </section>
 
@@ -125,11 +153,65 @@ export default function Login() {
             </button>
           </p>
 
-          {import.meta.env.DEV && isLogin && (
-            <div className="card card-mint stack" style={{ padding: 18 }}>
-              <p className="label">Demo accounts · development only</p>
-              <div className="row" style={{ gap: 8 }}>
-                {DEMO_ACCOUNTS.map(([role, email]) => (
+          {isLogin && (
+            <div className="card card-mint stack" style={{ padding: 16, gap: 10 }} data-testid="demo-patient-panel">
+              <div className="row spread">
+                <p className="label">Demo patient accounts (5+ wk history)</p>
+                <span className="hint mono">HealthConnect#2026</span>
+              </div>
+              <div className="demo-account-list">
+                {DEMO_PATIENT_PROFILES.map((patient) => {
+                  const selected = form.email === patient.email;
+                  return (
+                    <button
+                      key={patient.email}
+                      type="button"
+                      className={`demo-account-btn${selected ? ' is-selected' : ''}`}
+                      onClick={() => setForm({ name: '', email: patient.email, password: 'HealthConnect#2026' })}
+                      data-testid={`demo-patient-${patient.id}`}
+                    >
+                      <span className="demo-account-head">
+                        <span className="demo-account-name">{patient.name}</span>
+                        <span className="demo-account-tags mono">
+                          {patient.memberId} · {patient.age}{patient.sex[0]} · {patient.bloodGroup} · {patient.city}
+                        </span>
+                      </span>
+                      <span className="demo-account-meta">{patient.clinicalSummary}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(() => {
+                const preview =
+                  DEMO_PATIENT_PROFILES.find((p) => p.email === form.email) || DEMO_PATIENT_PROFILES[0];
+                return (
+                  <dl className="demo-patient-preview" aria-label="Selected demo patient details" data-testid="demo-patient-details">
+                    <div>
+                      <dt>Phone &amp; DOB</dt>
+                      <dd className="mono">
+                        {preview.phone} · {preview.dateOfBirth}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Primary doctor</dt>
+                      <dd>{preview.primaryDoctor}</dd>
+                    </div>
+                    <div>
+                      <dt>Allergies</dt>
+                      <dd>{preview.allergies}</dd>
+                    </div>
+                    <div>
+                      <dt>Emergency contact</dt>
+                      <dd>{preview.emergencyContact}</dd>
+                    </div>
+                  </dl>
+                );
+              })()}
+
+              <div className="row" style={{ gap: 8, paddingTop: 6, borderTop: '1px solid rgba(31, 71, 34, 0.12)' }}>
+                <span className="hint">Staff:</span>
+                {DEMO_STAFF_ACCOUNTS.map(([role, email]) => (
                   <Button key={role} size="sm" variant="secondary" onClick={() => setForm({ name: '', email, password: 'HealthConnect#2026' })}>
                     {role}
                   </Button>

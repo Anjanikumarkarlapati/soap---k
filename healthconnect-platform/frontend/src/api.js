@@ -60,8 +60,8 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    // 4xx messages are curated business messages from our services; 5xx details are never shown.
-    const message = res.status < 500 && data?.message ? data.message : FRIENDLY[res.status] || FRIENDLY[500];
+    // 4xx and curated 503 messages are safe user-facing messages; raw 500 details are never shown.
+    const message = (res.status < 500 || res.status === 503) && data?.message ? data.message : FRIENDLY[res.status] || FRIENDLY[500];
     throw new ApiError(res.status, message);
   }
   return data;

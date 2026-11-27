@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { resolvePortrait } from './indiaConfig.js';
 
 /* ---------- formatting ---------- */
 
@@ -95,7 +96,9 @@ export function StatusBadge({ status, rescheduled }) {
   return <span className={`badge badge-${key.toLowerCase()}`}>{LABELS[key] ?? key}</span>;
 }
 
-export function Avatar({ name = '', size = 'md' }) {
+export function Avatar({ id, name = '', size = 'md' }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const src = resolvePortrait(id, name);
   const initials = name
     .replace(/^Dr\.\s*/, '')
     .split(' ')
@@ -104,6 +107,20 @@ export function Avatar({ name = '', size = 'md' }) {
     .map((w) => w[0])
     .join('')
     .toUpperCase();
+
+  if (src && !imgFailed) {
+    return (
+      <span className={`avatar avatar-${size} avatar-photo`}>
+        <img
+          src={src}
+          alt={name ? `Portrait of ${name}` : 'Practitioner portrait'}
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+        />
+      </span>
+    );
+  }
+
   return (
     <span className={`avatar avatar-${size}`} aria-hidden="true">
       {initials}
@@ -411,11 +428,87 @@ export function Orbit({ size = 320 }) {
   );
 }
 
-export function Logo() {
+/**
+ * Redesigned HealthConnect geometric mark:
+ * - Cut extra details: 4 minimal rounded rects, zero gradients or fine lines.
+ * - Negative space: centered medical cross (+) carved between the quadrants.
+ * - Pattern-breaking: upper-right mint node is offset and tilted 12 deg.
+ * - Color contrast: 2-tone palette (#1F4722 + #6CE29B), inverted light mode, and B&W mono mode.
+ */
+export function Logo({ size = 28, variant = 'default' }) {
+  const palette =
+    variant === 'light'
+      ? { primary: '#FFFFFF', accent: '#8CF0B2' }
+      : variant === 'mono'
+        ? { primary: '#111111', accent: '#111111' }
+        : { primary: '#1F4722', accent: '#6CE29B' };
+
   return (
-    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
-      <circle cx="16" cy="16" r="15" fill="#A0F1BD" />
-      <path d="M13 8h6v5h5v6h-5v5h-6v-5H8v-6h5z" fill="#2E4F21" />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden="true"
+      className="brand-mark"
+    >
+      <rect x="3" y="4" width="10.5" height="10.5" rx="3" fill={palette.primary} />
+      <rect x="3" y="18.5" width="10.5" height="10.5" rx="3" fill={palette.primary} />
+      <rect x="17.5" y="18.5" width="10.5" height="10.5" rx="3" fill={palette.primary} />
+      <rect
+        x="19"
+        y="3"
+        width="10"
+        height="10"
+        rx="3"
+        fill={palette.accent}
+        transform="rotate(12 24 8)"
+      />
     </svg>
+  );
+}
+
+/**
+ * Standardized HealthConnect wordmark:
+ * Pairs the negative-space mark with tightened Plus Jakarta Sans kerning and a
+ * customized geometric "C" letterform whose angled upper terminal echoes the mark's 12 deg tilt.
+ */
+export function BrandWordmark({ size = 28, variant = 'default', suffix = '' }) {
+  const accentColor = variant === 'light' ? '#8CF0B2' : variant === 'mono' ? '#111111' : '#3C8C57';
+  return (
+    <span className={`brand-lockup brand-lockup-${variant}`}>
+      <Logo size={size} variant={variant} />
+      <span className="brand-word">
+        <span className="brand-health">Health</span>
+        <span className="brand-connect">
+          <svg
+            className="brand-c-glyph"
+            viewBox="0 0 14 16"
+            width="0.68em"
+            height="0.78em"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M11.6 4.5A5.5 5.5 0 1 0 11.6 11.5"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+            <rect
+              x="9.7"
+              y="2.6"
+              width="3.1"
+              height="3.1"
+              rx="0.85"
+              fill={accentColor}
+              transform="rotate(12 11.25 4.15)"
+            />
+          </svg>
+          <span className="sr-only">C</span>onnect
+        </span>
+        {suffix && <span className="brand-suffix">{suffix}</span>}
+      </span>
+    </span>
   );
 }

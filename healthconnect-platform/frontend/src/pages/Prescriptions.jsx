@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import {
   Alert,
+  BrandWordmark,
   Button,
   ButtonLink,
   ConfirmDialog,
@@ -18,6 +19,7 @@ import {
   useLoad,
   useToast,
 } from '../components.jsx';
+import PrescriptionAnalyzerChat from '../components/PrescriptionAnalyzerChat.jsx';
 
 export function PrescriptionCard({ p, role }) {
   return (
@@ -61,6 +63,16 @@ export function Prescriptions() {
           <h1 className="h1">Prescriptions</h1>
         </div>
       </header>
+      <PrescriptionAnalyzerChat prescriptions={data} variant="full" />
+
+      <div className="section-head" style={{ marginTop: 36 }}>
+        <div className="stack" style={{ gap: 4 }}>
+          <p className="eyebrow">Prescription archive</p>
+          <h2 className="h2">
+            {isPractitioner ? (tab === 'DRAFT' ? 'Draft prescriptions' : 'Finalized prescriptions') : 'Previous prescriptions'}
+          </h2>
+        </div>
+      </div>
       {isPractitioner && (
         <div className="tabs" role="group" aria-label="Filter prescriptions">
           {[
@@ -100,7 +112,8 @@ export function RxDocument({ p }) {
     <article className="rx" aria-labelledby="rx-title">
       <header className="rx-head">
         <div className="stack" style={{ gap: 8 }}>
-          <p className="label">Digital prescription</p>
+          <BrandWordmark size={22} />
+          <p className="label" style={{ marginTop: 4 }}>Digital prescription</p>
           <h2 id="rx-title" className="h2">
             {p.patientName}
           </h2>
@@ -179,16 +192,24 @@ export function PrescriptionView() {
       <nav className="breadcrumb" aria-label="Breadcrumb">
         <Link to="/prescriptions">Prescriptions</Link> / {fmtDate(p.createdAt)}
       </nav>
-      <div className="stack" style={{ gap: 16, maxWidth: 860 }}>
-        <RxDocument p={p} />
-        <div className="row">
-          {user.role === 'PRACTITIONER' && p.status === 'DRAFT' && <ButtonLink to={`/prescriptions/${p.id}/edit`}>Continue editing</ButtonLink>}
-          {p.status === 'FINALIZED' && (
-            <Button variant="secondary" onClick={() => window.print()}>
-              Print
-            </Button>
-          )}
+      <div className="stack" style={{ gap: 24 }}>
+        <div className="stack" style={{ gap: 16 }}>
+          <RxDocument p={p} />
+          <div className="row">
+            {user.role === 'PRACTITIONER' && p.status === 'DRAFT' && <ButtonLink to={`/prescriptions/${p.id}/edit`}>Continue editing</ButtonLink>}
+            {p.status === 'FINALIZED' && (
+              <Button variant="secondary" onClick={() => window.print()}>
+                Print
+              </Button>
+            )}
+          </div>
         </div>
+        <PrescriptionAnalyzerChat
+          patientId={p.patientId}
+          prescriptionId={p.id}
+          prescriptions={[p]}
+          variant="description"
+        />
       </div>
     </>
   );

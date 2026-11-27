@@ -10,7 +10,6 @@ import {
   EmptyState,
   ErrorState,
   Field,
-  JOIN_WINDOW_MINUTES,
   Orbit,
   Skeleton,
   SlotPicker,
@@ -28,7 +27,19 @@ import {
   useToast,
 } from '../components.jsx';
 import { AppointmentCard } from './Appointments.jsx';
-import { PrescriptionCard } from './Prescriptions.jsx';
+import PatientHealthMetrics from '../components/PatientHealthMetrics.jsx';
+import NextAppointmentDeck from '../components/NextAppointmentDeck.jsx';
+import { CLINIC_IMAGES, INDIA_CONTACT } from '../indiaConfig.js';
+import {
+  APPOINTMENT_FILTER_OPTIONS,
+  LAB_REPORTS_LOG,
+  PRE_VISIT_CHECKLIST,
+  QUICK_ACTIONS,
+  buildPatientCareSnapshot,
+  filterPrescriptions,
+  filterUpcomingAppointments,
+  getDemoPatientProfile,
+} from '../patientDashboardData.ts';
 
 const byStart = (a, b) => new Date(a.startTime) - new Date(b.startTime);
 const languages = (p) => (p.languages ? p.languages.split(',').map((l) => l.trim()).filter(Boolean) : []);
@@ -39,8 +50,28 @@ export function PatientDashboard() {
   const { user } = useAuth();
   const appts = useLoad(() => api('/api/appointments/me'));
   const rx = useLoad(() => api('/api/prescriptions/me'));
-  const upcoming = (appts.data ?? []).filter(isActive).sort(byStart);
+
+  const [apptFilter, setApptFilter] = useState('all');
+  const [apptQuery, setApptQuery] = useState('');
+  const [rxQuery, setRxQuery] = useState('');
+  const [checkedPrep, setCheckedPrep] = useState(() =>
+    Object.fromEntries(PRE_VISIT_CHECKLIST.map((item) => [item.id, item.defaultDone])),
+  );
+
+  const upcoming = useMemo(() => (appts.data ?? []).filter(isActive).sort(byStart), [appts.data]);
   const next = upcoming[0];
+
+  const filteredUpcoming = useMemo(
+    () => filterUpcomingAppointments(upcoming, apptFilter, apptQuery),
+    [upcoming, apptFilter, apptQuery],
+  );
+  const filteredPrescriptions = useMemo(
+    () => filterPrescriptions(rx.data ?? [], rxQuery),
+    [rx.data, rxQuery],
+  );
+
+  const completedPrepCount = Object.values(checkedPrep).filter(Boolean).length;
+  const togglePrep = (id) => setCheckedPrep((prev) => ({ ...prev, [id]: !prev[id] }));
 
   const alerts = [];
   if (next && canJoin(next)) alerts.push(['success', `Your consultation with ${next.practitionerName} is open. You can join now.`]);
@@ -48,7 +79,7 @@ export function PatientDashboard() {
     .filter((a) => a.rescheduled)
     .forEach((a) => alerts.push(['warn', `Your appointment with ${a.practitionerName} was moved to ${fmtDateTime(a.startTime)}.`]));
   (rx.data ?? [])
-    .filter((p) => Date.now() - new Date(p.finalizedAt) < 7 * 864e5)
+    .filter((p) => p.finalizedAt && Date.now() - new Date(p.finalizedAt) < 7 * 864e5)
     .slice(0, 2)
     .forEach((p) => alerts.push(['info', `A new prescription from ${p.practitionerName} is ready to view.`]));
 
@@ -56,7 +87,7 @@ export function PatientDashboard() {
     <>
       <section className="hero">
         <div className="hero-grid">
-          <div className="stack" style={{ gap: 22 }}>
+          <div className="stack" style={{ gap: 20 }}>
             <p className="eyebrow">
               {greeting()}, {user.name.split(' ')[0]}
             </p>
@@ -65,8 +96,8 @@ export function PatientDashboard() {
               <br />
               On Your Schedule
             </h1>
-            <p className="lead" style={{ maxWidth: 480 }}>
-              See your next consultation, book with a trusted practitioner and keep your prescriptions in one secure place.
+            <p className="lead" style={{ maxWidth: 490 }}>
+              Review upcoming video consultations, inspect finalized digital prescriptions, and track your preventive care in one secure clinical view.
             </p>
             <div className="row">
               <ButtonLink to="/find" size="lg">
@@ -76,8 +107,16 @@ export function PatientDashboard() {
                 My appointments
               </ButtonLink>
             </div>
+            <dl className="care-snapshot" aria-label="Patient care summary">
+              {buildPatientCareSnapshot(user).map((item) => (
+                <div key={item.label} className="care-snapshot-item">
+                  <dt className="label">{item.label}</dt>
+                  <dd className={item.mono ? 'mono' : ''}>{item.value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-          <NextAppointment state={appts} next={next} />
+          <NextAppointmentDeck state={appts} upcoming={upcoming} />
         </div>
       </section>
 
@@ -92,124 +131,289 @@ export function PatientDashboard() {
       )}
 
       <section className="section" aria-label="Quick actions">
-        <div className="grid grid-4">
-          {[
-            ['/find', 'Find Practitioner', 'Search by specialty, language and availability.'],
-            ['/find', 'Book Appointment', 'Choose a time that works for you.'],
-            ['/appointments', 'My Appointments', 'Upcoming, completed and cancelled visits.'],
-            ['/prescriptions', 'Prescriptions', 'Finalized prescriptions from your practitioners.'],
-          ].map(([to, title, text]) => (
-            <Link key={title} to={to} className="card card-link stack" style={{ gap: 10 }}>
-              <span className="row spread">
-                <span className="h3">{title}</span>
+        <div className="grid grid-5">
+          {QUICK_ACTIONS.map((action) => (
+            <Link key={action.title} to={action.to} className="card card-link stack" style={{ gap: 10 }}>
+              <span className="row spread" style={{ flexWrap: 'nowrap' }}>
+                <span className="h3">{action.title}</span>
                 <span aria-hidden="true">→</span>
               </span>
-              <span className="muted">{text}</span>
+              <span className="muted">{action.description}</span>
             </Link>
           ))}
         </div>
       </section>
 
-      <section className="section grid grid-2" style={{ alignItems: 'start' }}>
-        <div>
-          <div className="section-head">
-            <h2 className="h2">Upcoming</h2>
-            <ButtonLink to="/appointments" variant="ghost" size="sm">
-              View all
-            </ButtonLink>
+      <section className="section" aria-labelledby="upcoming-heading">
+        <div className="section-head">
+          <div className="stack" style={{ gap: 4 }}>
+            <p className="eyebrow">Appointments</p>
+            <h2 id="upcoming-heading" className="h2">
+              Upcoming consultations
+              {appts.data && <span className="count-inline mono"> · {upcoming.length} scheduled</span>}
+            </h2>
           </div>
-          {appts.loading ? (
-            <Skeleton lines={2} />
-          ) : appts.error ? (
-            <ErrorState error={appts.error} onRetry={appts.reload} />
-          ) : upcoming.length <= 1 ? (
-            <EmptyState title="Nothing else scheduled">Your other upcoming appointments will show here.</EmptyState>
-          ) : (
-            <div className="stack">
-              {upcoming.slice(1, 4).map((a) => (
-                <AppointmentCard key={a.id} appt={a} role="PATIENT" />
-              ))}
-            </div>
-          )}
+          <ButtonLink to="/appointments" variant="ghost" size="sm">
+            Manage all
+          </ButtonLink>
         </div>
-        <div>
-          <div className="section-head">
-            <h2 className="h2">Prescriptions</h2>
+
+        <div className="dashboard-toolbar">
+          <div className="tabs" role="group" aria-label="Filter upcoming appointments" style={{ marginBottom: 0 }}>
+            {APPOINTMENT_FILTER_OPTIONS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className="tab"
+                aria-pressed={apptFilter === key}
+                onClick={() => setApptFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="toolbar-search">
+            <label className="sr-only" htmlFor="dash-appt-search">
+              Search upcoming appointments
+            </label>
+            <input
+              id="dash-appt-search"
+              className="input"
+              placeholder="Search practitioner, specialty, or reason"
+              value={apptQuery}
+              onChange={(e) => setApptQuery(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="dashboard-split">
+          <div>
+            {appts.loading ? (
+              <Skeleton lines={4} height={88} />
+            ) : appts.error ? (
+              <ErrorState error={appts.error} onRetry={appts.reload} />
+            ) : upcoming.length === 0 ? (
+              <EmptyState
+                title="No upcoming appointments"
+                action={<ButtonLink to="/find">Book a consultation</ButtonLink>}
+              >
+                Once you schedule a visit with a specialist, your upcoming consultations will appear here.
+              </EmptyState>
+            ) : filteredUpcoming.length === 0 ? (
+              <EmptyState
+                title="No consultations match this filter"
+                action={
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setApptFilter('all');
+                      setApptQuery('');
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                }
+              >
+                Try switching categories or clearing your search query.
+              </EmptyState>
+            ) : (
+              <div className="stack">
+                {filteredUpcoming.map((a) => (
+                  <AppointmentCard key={a.id} appt={a} role="PATIENT" />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <aside className="card stack" style={{ gap: 16, alignContent: 'start' }} aria-labelledby="prep-title">
+            <div className="row spread" style={{ alignItems: 'baseline' }}>
+              <h3 id="prep-title" className="h3">
+                Pre-visit checklist
+              </h3>
+              <span className="hint mono">
+                {completedPrepCount}/{PRE_VISIT_CHECKLIST.length} ready
+              </span>
+            </div>
+            <p className="muted" style={{ fontSize: 14 }}>
+              Quick preparation steps before joining your encrypted video room.
+            </p>
+            <ul className="checklist">
+              {PRE_VISIT_CHECKLIST.map((step) => {
+                const done = Boolean(checkedPrep[step.id]);
+                return (
+                  <li key={step.id} className={`checklist-item${done ? ' is-done' : ''}`}>
+                    <label className="checklist-label">
+                      <input
+                        type="checkbox"
+                        checked={done}
+                        onChange={() => togglePrep(step.id)}
+                      />
+                      <span className="stack" style={{ gap: 2 }}>
+                        <span className="checklist-title">{step.title}</span>
+                        <span className="hint">{step.detail}</span>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </aside>
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="prescriptions-heading">
+        <div className="section-head">
+          <div className="stack" style={{ gap: 4 }}>
+            <p className="eyebrow">Digital prescriptions</p>
+            <h2 id="prescriptions-heading" className="h2">
+              Previous prescriptions
+              {rx.data && <span className="count-inline mono"> · {rx.data.length} finalized</span>}
+            </h2>
+          </div>
+          <div className="section-head-actions">
+            <div className="toolbar-search">
+              <label className="sr-only" htmlFor="dash-rx-search">
+                Search previous prescriptions
+              </label>
+              <input
+                id="dash-rx-search"
+                className="input"
+                placeholder="Search medication or practitioner"
+                value={rxQuery}
+                onChange={(e) => setRxQuery(e.target.value)}
+              />
+            </div>
             <ButtonLink to="/prescriptions" variant="ghost" size="sm">
               View all
             </ButtonLink>
           </div>
-          {rx.loading ? (
-            <Skeleton lines={2} />
-          ) : rx.error ? (
-            <ErrorState error={rx.error} onRetry={rx.reload} />
-          ) : rx.data.length === 0 ? (
-            <EmptyState title="No prescriptions yet">When a practitioner finalizes a prescription after your consultation, it appears here.</EmptyState>
-          ) : (
-            <div className="stack">
-              {rx.data.slice(0, 3).map((p) => (
-                <PrescriptionCard key={p.id} p={p} role="PATIENT" />
-              ))}
+        </div>
+
+        {rx.loading ? (
+          <Skeleton lines={3} height={92} />
+        ) : rx.error ? (
+          <ErrorState error={rx.error} onRetry={rx.reload} />
+        ) : (rx.data ?? []).length === 0 ? (
+          <EmptyState title="No prescriptions yet">
+            When a practitioner finalizes a prescription after your consultation, it appears here.
+          </EmptyState>
+        ) : filteredPrescriptions.length === 0 ? (
+          <EmptyState
+            title="No prescriptions match your search"
+            action={
+              <Button variant="secondary" onClick={() => setRxQuery('')}>
+                Reset search
+              </Button>
+            }
+          >
+            Try searching by medicine name, dosage, or prescribing doctor.
+          </EmptyState>
+        ) : (
+          <div className="card rx-list-card">
+            {filteredPrescriptions.map((p) => {
+              const primaryMed = p.items?.[0];
+              const extraCount = Math.max(0, (p.items?.length ?? 0) - 1);
+              return (
+                <article key={p.id} className="rx-list-row">
+                  <div className="stack" style={{ gap: 5, minWidth: 0 }}>
+                    <div className="row" style={{ gap: 10 }}>
+                      <h3 className="h3">
+                        {primaryMed ? primaryMed.medicineName : 'Clinical Prescription'}
+                        {extraCount > 0 && <span className="hint rx-extra-count">+{extraCount} more</span>}
+                      </h3>
+                      <StatusBadge status={p.status} />
+                    </div>
+                    <p className="meta-inline">
+                      <span>{p.practitionerName}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="mono">
+                        {primaryMed ? `${primaryMed.dosage} · ${primaryMed.frequency} · ${primaryMed.duration}` : `${p.items?.length ?? 0} medications`}
+                      </span>
+                    </p>
+                    {p.notes && <p className="muted" style={{ fontSize: 14 }}>{p.notes}</p>}
+                  </div>
+                  <div className="rx-list-meta">
+                    <span className="hint mono nowrap">
+                      Issued {fmtDate(p.finalizedAt || p.updatedAt)}
+                    </span>
+                    <ButtonLink size="sm" variant="secondary" to={`/prescriptions/${p.id}`}>
+                      View prescription
+                    </ButtonLink>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="section grid grid-2" style={{ alignItems: 'start' }} aria-label="Health monitoring and diagnostics">
+        <PatientHealthMetrics />
+
+        <div className="card stack" style={{ gap: 16 }}>
+          <div className="row spread" style={{ alignItems: 'baseline' }}>
+            <div className="stack" style={{ gap: 2 }}>
+              <p className="eyebrow">Diagnostics</p>
+              <h2 className="h2">Lab reports &amp; milestones</h2>
             </div>
-          )}
+            <span className="hint mono">{LAB_REPORTS_LOG.length} reports</span>
+          </div>
+          <div className="clinical-list">
+            {LAB_REPORTS_LOG.map((lab) => (
+              <div key={lab.id} className="clinical-row">
+                <div className="stack" style={{ gap: 2 }}>
+                  <span className="clinical-name">{lab.title}</span>
+                  <span className="muted" style={{ fontSize: 13.5 }}>{lab.summary}</span>
+                  <span className="hint">
+                    {lab.lab} · <span className="mono">{lab.date}</span>
+                  </span>
+                </div>
+                <div className="clinical-right">
+                  <span className={`clinical-status${lab.status === 'Follow-up scheduled' ? ' is-warn' : ''}`}>
+                    {lab.status}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="section india-hub" aria-labelledby="india-hub-title">
+        <figure className="india-hub-media">
+          <img
+            src={CLINIC_IMAGES.hero}
+            alt="HealthConnect India clinical consultation studio in Bengaluru"
+            referrerPolicy="no-referrer"
+          />
+        </figure>
+        <div className="stack" style={{ gap: 14 }}>
+          <p className="eyebrow">HealthConnect India</p>
+          <h2 id="india-hub-title" className="h2">
+            Bengaluru Care Operations &amp; Support Desk
+          </h2>
+          <p className="muted">
+            Our clinical coordination team supports virtual consultations, prescription fulfillment, and remote follow-ups across India.
+          </p>
+          <dl className="dl">
+            <dt>Address</dt>
+            <dd>
+              {INDIA_CONTACT.addressLine1}, {INDIA_CONTACT.addressLine2}
+            </dd>
+            <dt>Direct phone</dt>
+            <dd className="mono">{INDIA_CONTACT.phone}</dd>
+            <dt>Toll-free</dt>
+            <dd className="mono">{INDIA_CONTACT.tollFree}</dd>
+            <dt>Email</dt>
+            <dd>{INDIA_CONTACT.email}</dd>
+            <dt>Hours &amp; urgent</dt>
+            <dd>
+              {INDIA_CONTACT.hours} · Emergency: <span className="mono">112 / 108</span>
+            </dd>
+          </dl>
         </div>
       </section>
     </>
-  );
-}
-
-function NextAppointment({ state, next }) {
-  if (state.loading)
-    return (
-      <div className="card">
-        <Skeleton lines={3} height={44} />
-      </div>
-    );
-  if (state.error)
-    return (
-      <div className="card">
-        <ErrorState error={state.error} onRetry={state.reload} />
-      </div>
-    );
-  if (!next)
-    return (
-      <div className="card stack" style={{ gap: 14, justifyItems: 'start' }}>
-        <p className="label">Next appointment</p>
-        <h2 className="h2">No upcoming consultations</h2>
-        <p className="muted">Once you book, your next appointment and the join button will appear here.</p>
-        <ButtonLink to="/find">Book a consultation</ButtonLink>
-      </div>
-    );
-  const join = canJoin(next);
-  return (
-    <div className="card stack" style={{ gap: 18 }}>
-      <div className="row spread">
-        <p className="label">Next appointment</p>
-        <StatusBadge status={next.status} rescheduled={next.rescheduled} />
-      </div>
-      <div className="row" style={{ flexWrap: 'nowrap' }}>
-        <Avatar name={next.practitionerName} />
-        <div>
-          <h2 className="h3">{next.practitionerName}</h2>
-          <p className="muted">{next.specialty} · Video consultation</p>
-        </div>
-      </div>
-      <dl className="dl">
-        <dt>Date</dt>
-        <dd>{fmtLongDate(next.startTime)}</dd>
-        <dt>Time</dt>
-        <dd>
-          {fmtTime(next.startTime)} – {fmtTime(next.endTime)} <span className="hint">({TIME_ZONE})</span>
-        </dd>
-      </dl>
-      <div className="row">
-        {join && <ButtonLink to={`/consult/${next.id}`}>{next.status === 'IN_PROGRESS' ? 'Rejoin consultation' : 'Join consultation'}</ButtonLink>}
-        <ButtonLink to={`/appointments/${next.id}`} variant={join ? 'secondary' : 'primary'}>
-          View details
-        </ButtonLink>
-      </div>
-      {!join && <p className="hint">The consultation room opens {JOIN_WINDOW_MINUTES} minutes before your appointment.</p>}
-    </div>
   );
 }
 
@@ -301,37 +505,37 @@ export function FindPractitioner() {
 }
 
 export function PractitionerCard({ p, preview }) {
+  const langs = languages(p);
   return (
     <article className="pcard">
       <div className="pcard-head">
-        <Avatar name={p.name} />
-        <div className="stack" style={{ gap: 4 }}>
+        <Avatar id={p.id} name={p.name} size="md" />
+        <div className="stack" style={{ gap: 3 }}>
+          <p className="label">{p.specialty || 'Specialty'}</p>
           {p.verified && (
             <span className="verified">
               <span aria-hidden="true">✓</span> Verified credentials
             </span>
           )}
-          <p className="label">{p.specialty || 'Specialty'}</p>
         </div>
       </div>
       <h2 className="h2">{p.name}</h2>
       {p.bio && <p className="muted">{p.bio.length > 150 ? `${p.bio.slice(0, 150)}…` : p.bio}</p>}
-      <div className="row" style={{ gap: 6 }}>
-        {p.yearsExperience != null && p.yearsExperience !== '' && <span className="chip">{p.yearsExperience} yrs experience</span>}
-        {languages(p).map((l) => (
-          <span key={l} className="chip">
-            {l}
-          </span>
-        ))}
-      </div>
+      <p className="meta-inline">
+        {p.yearsExperience != null && p.yearsExperience !== '' && (
+          <span className="mono">{p.yearsExperience} yrs experience</span>
+        )}
+        {p.yearsExperience != null && p.yearsExperience !== '' && langs.length > 0 && <span aria-hidden="true">·</span>}
+        {langs.length > 0 && <span>{langs.join(', ')}</span>}
+      </p>
       <hr className="divider" />
-      <div className="row spread">
-        <div>
+      <div className="pcard-foot">
+        <div className="pcard-opening">
           <p className="label">Next opening</p>
-          <p>{p.nextAvailable ? fmtDateTime(p.nextAvailable) : 'No open times'}</p>
+          <p className="mono nowrap">{p.nextAvailable ? fmtDateTime(p.nextAvailable) : 'No open times'}</p>
         </div>
         {!preview && (
-          <div className="row" style={{ gap: 6 }}>
+          <div className="pcard-actions">
             <ButtonLink to={`/practitioners/${p.id}`} variant="ghost" size="sm">
               Profile
             </ButtonLink>
@@ -422,8 +626,8 @@ export function PractitionerProfile() {
       <section className="hero hero-soft">
         <div className="hero-grid">
           <div className="row" style={{ gap: 24, alignItems: 'center', flexWrap: 'nowrap' }}>
-            <Avatar name={p.name} size="lg" />
-            <div className="stack" style={{ gap: 10 }}>
+            <Avatar id={p.id} name={p.name} size="lg" />
+            <div className="stack" style={{ gap: 8 }}>
               {p.verified && (
                 <span className="verified">
                   <span aria-hidden="true">✓</span> Verified credentials
@@ -431,18 +635,17 @@ export function PractitionerProfile() {
               )}
               <h1 className="h1">{p.name}</h1>
               <p className="lead">{p.specialty}</p>
-              <div className="row" style={{ gap: 6 }}>
-                {p.yearsExperience != null && <span className="chip">{p.yearsExperience} yrs experience</span>}
-                {languages(p).map((l) => (
-                  <span key={l} className="chip">
-                    {l}
-                  </span>
-                ))}
-              </div>
+              <p className="meta-inline">
+                {p.yearsExperience != null && <span className="mono">{p.yearsExperience} yrs experience</span>}
+                {p.yearsExperience != null && languages(p).length > 0 && <span aria-hidden="true">·</span>}
+                {languages(p).length > 0 && <span>{languages(p).join(', ')}</span>}
+              </p>
             </div>
           </div>
-          <div style={{ justifySelf: 'end' }}>
-            <Orbit size={180} />
+          <div className="stack" style={{ gap: 6, justifySelf: 'end', textAlign: 'right' }}>
+            <p className="label">Next available consultation</p>
+            <p className="h3 mono">{p.nextAvailable ? fmtDateTime(p.nextAvailable) : 'No open times'}</p>
+            <p className="hint">{INDIA_CONTACT.regionLabel}</p>
           </div>
         </div>
       </section>
@@ -593,13 +796,47 @@ export function PatientProfile() {
             </Button>
           </div>
         </form>
-        <aside className="card card-mint stack">
-          <h2 className="h3">Your privacy</h2>
-          <p className="muted">
-            Your details are only shared with practitioners you have an appointment with, and only when needed for your care. Every access
-            to your record is logged.
-          </p>
-        </aside>
+        <div className="stack" style={{ gap: 18 }}>
+          {(() => {
+            const demoProfile = getDemoPatientProfile(me.data.id || me.data.email);
+            return (
+              <aside className="card stack" style={{ gap: 14 }} aria-label="Clinical and emergency details">
+                <div className="row spread">
+                  <h2 className="h3">Clinical &amp; care details</h2>
+                  <span className="hint mono">{demoProfile.memberId}</span>
+                </div>
+                <dl className="dl">
+                  <dt>Blood group</dt>
+                  <dd className="mono">
+                    {demoProfile.bloodGroup} · {demoProfile.age} yrs ({demoProfile.sex})
+                  </dd>
+                  <dt>City</dt>
+                  <dd>{demoProfile.city}, India</dd>
+                  <dt>Care plan</dt>
+                  <dd>{demoProfile.carePlan}</dd>
+                  <dt>Primary doctor</dt>
+                  <dd>{demoProfile.primaryDoctor}</dd>
+                  <dt>Allergies</dt>
+                  <dd>{demoProfile.allergies}</dd>
+                  <dt>Conditions</dt>
+                  <dd>{demoProfile.chronicConditions}</dd>
+                  <dt>Emergency</dt>
+                  <dd>{demoProfile.emergencyContact}</dd>
+                  <dt>Pharmacy</dt>
+                  <dd>{demoProfile.preferredPharmacy}</dd>
+                </dl>
+              </aside>
+            );
+          })()}
+
+          <aside className="card card-mint stack">
+            <h2 className="h3">Your privacy</h2>
+            <p className="muted">
+              Your details are only shared with practitioners you have an appointment with, and only when needed for your care. Every access
+              to your record is logged.
+            </p>
+          </aside>
+        </div>
       </div>
     </>
   );

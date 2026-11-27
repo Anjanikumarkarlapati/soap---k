@@ -11,6 +11,7 @@ import {
   ErrorState,
   Field,
   JOIN_WINDOW_MINUTES,
+  Logo,
   Skeleton,
   StatusBadge,
   TIME_ZONE,
@@ -139,6 +140,7 @@ export default function ConsultationRoom() {
         <Button variant="ghost" size="sm" onClick={leave}>
           ← Leave room
         </Button>
+        <Logo size={24} />
         <div className="stack" style={{ gap: 2, flex: 1, minWidth: 220 }}>
           <h1 className="h3">Consultation with {other}</h1>
           <p className="hint">

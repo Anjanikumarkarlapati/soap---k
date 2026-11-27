@@ -1,0 +1,6 @@
+{
+  "name": "HealthConnect",
+  "description": "Enterprise telemedicine platform for virtual doctor consultations, practitioner scheduling, and digital prescriptions backed by Eureka service discovery, load-balanced microservices, JWT authentication, and an API Gateway.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

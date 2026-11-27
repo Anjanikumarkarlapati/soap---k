@@ -204,7 +204,7 @@ export function AdminPatients() {
                 label: 'Patient',
                 render: (p) => (
                   <span className="row" style={{ flexWrap: 'nowrap', gap: 10 }}>
-                    <Avatar name={p.name} size="sm" />
+                    <Avatar id={p.id} name={p.name} size="sm" />
                     {p.name}
                   </span>
                 ),
@@ -258,7 +258,7 @@ export function AdminPractitioners() {
                 label: 'Practitioner',
                 render: (p) => (
                   <span className="row" style={{ flexWrap: 'nowrap', gap: 10 }}>
-                    <Avatar name={p.name} size="sm" />
+                    <Avatar id={p.id} name={p.name} size="sm" />
                     <span className="stack" style={{ gap: 2 }}>
                       <span>{p.name}</span>
                       <span className="hint">{p.specialty}</span>
